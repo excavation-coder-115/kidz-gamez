@@ -1,6 +1,11 @@
 import type { ChildProfile } from './contracts/arcade';
 
-export type TelemetryEventType = 'profile_created' | 'vehicle_saved' | 'cabinet_interacted' | 'game_runtime_loaded';
+export type TelemetryEventType =
+  | 'profile_created'
+  | 'vehicle_saved'
+  | 'cabinet_interacted'
+  | 'game_runtime_loaded'
+  | 'game_completed';
 
 export interface TelemetryEventPayload {
   profileId: string | null;
@@ -9,6 +14,8 @@ export interface TelemetryEventPayload {
   manifestId?: string;
   cabinetId?: string;
   vehicleId?: string;
+  score?: number;
+  stars?: number;
 }
 
 export interface TelemetryEvent {
@@ -31,6 +38,8 @@ interface BuildPayloadInput {
   manifestId?: string;
   cabinetId?: string;
   vehicleId?: string;
+  score?: number;
+  stars?: number;
 }
 
 export function buildTelemetryPayload(input: BuildPayloadInput, now: () => Date = () => new Date()): TelemetryEventPayload {
@@ -50,6 +59,13 @@ export function buildTelemetryPayload(input: BuildPayloadInput, now: () => Date 
   }
   if (input.vehicleId) {
     payload.vehicleId = input.vehicleId;
+  }
+
+  if (input.score !== undefined) {
+    payload.score = input.score;
+  }
+  if (input.stars !== undefined) {
+    payload.stars = input.stars;
   }
 
   return payload;

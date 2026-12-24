@@ -1,4 +1,5 @@
 import type { VehicleGraphV1 } from './contracts/arcade';
+import { BuilderSceneModel } from './builder-scene';
 import { validateVehicleGraph } from './vehicle-validator';
 import type { ProfileStore, StorageLike } from './profile-store';
 import { buildTelemetryPayload } from './telemetry';
@@ -29,35 +30,44 @@ export type GarageResult =
   | { ok: true; vehicle: GarageEntry }
   | { ok: false; error: string };
 
+export const WHEEL_SOCKETS = ['wheel-left', 'wheel-right', 'wheel-rear-left', 'wheel-rear-right'];
+
+function starterGraph(classId: string): VehicleGraphV1 {
+  const builder = new BuilderSceneModel({ classId });
+  const root = builder.addModule({ moduleId: 'chassis-core' });
+  if (root.ok) {
+    const parentId = root.node.id;
+    for (const socketId of WHEEL_SOCKETS) {
+      builder.addModule({ moduleId: 'wheel-standard', parentId, socketId });
+    }
+    builder.addModule({ moduleId: 'engine-v1', parentId, socketId: 'rear-mount' });
+  }
+  return builder.exportGraph();
+}
+
 export const VEHICLE_CLASS_REGISTRY: VehicleClassDefinition[] = [
-  {
-    id: 'speedster',
-    name: 'Speedster',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'speedster',
-      nodes: [],
-    },
-  },
-  {
-    id: 'hauler',
-    name: 'Hauler',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'hauler',
-      nodes: [],
-    },
-  },
-  {
-    id: 'glider',
-    name: 'Glider',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'glider',
-      nodes: [],
-    },
-  },
+  { id: 'speedster', name: 'Speedster', defaultGraph: starterGraph('speedster') },
+  { id: 'hauler', name: 'Hauler', defaultGraph: starterGraph('hauler') },
+  { id: 'glider', name: 'Glider', defaultGraph: starterGraph('glider') },
 ];
+
+/** Saves from before V2 can be a bare chassis or miss wheels. Every vehicle in the store can be driven. */
+function makeRoadReady(graph: VehicleGraphV1): VehicleGraphV1 {
+  const root = graph.nodes.find((node) => !node.parentId);
+  if (!root || graph.nodes.length === 1) {
+    const starter = VEHICLE_CLASS_REGISTRY.find((entry) => entry.id === graph.classId) ?? VEHICLE_CLASS_REGISTRY[0];
+    return structuredClone({ ...graph, nodes: starter.defaultGraph.nodes });
+  }
+
+  const opened = BuilderSceneModel.fromGraph(graph);
+  if (!opened.ok) return graph;
+  const moduleId = graph.nodes.find((node) => node.socketId && WHEEL_SOCKETS.includes(node.socketId))?.moduleId;
+  for (const socketId of WHEEL_SOCKETS) {
+    // addModule refuses occupied sockets, so existing wheels stay.
+    opened.value.addModule({ moduleId: moduleId ?? 'wheel-standard', parentId: root.id, socketId });
+  }
+  return opened.value.exportGraph();
+}
 
 export class GarageStore {
   private readonly storageKey = 'kidz-gamez.garage.v1';
@@ -93,28 +103,51 @@ export class GarageStore {
       id: this.generateVehicleId(),
       name,
       classId,
-      graph: {
-        ...validation.output,
-        classId,
-      },
+      graph: makeRoadReady({ ...validation.output, classId }),
     };
 
     const profileGarage = this.getOrCreateProfileGarage(profileId);
     profileGarage.entries.push(entry);
     profileGarage.activeVehicleId = entry.id;
     this.persist();
-    this.telemetry?.emit(
-      'vehicle_saved',
-      buildTelemetryPayload(
-        {
-          profile: this.profileStore.getActiveProfile(),
-          vehicleId: entry.id,
-        },
-        this.now,
-      ),
-    );
+    this.emitSaved(entry.id);
 
     return { ok: true, vehicle: entry };
+  }
+
+  /** Changes a saved vehicle in place. Omitted fields stay as they are. */
+  updateVehicle(vehicleId: string, changes: { name?: string; graph?: VehicleGraphV1 }): GarageResult {
+    const profileId = this.getActiveProfileId();
+    if (!profileId) {
+      return { ok: false, error: 'Choose a child profile before managing garage builds.' };
+    }
+
+    const { entries } = this.getOrCreateProfileGarage(profileId);
+    const index = entries.findIndex((entry) => entry.id === vehicleId);
+    if (index === -1) {
+      return { ok: false, error: 'Vehicle could not be found.' };
+    }
+
+    const updated = { ...entries[index] };
+    if (changes.name !== undefined) {
+      updated.name = changes.name.trim();
+      if (updated.name.length < 2) {
+        return { ok: false, error: 'Vehicle name must be at least 2 characters.' };
+      }
+    }
+    if (changes.graph) {
+      const validation = validateVehicleGraph(changes.graph);
+      if (!validation.valid) {
+        return { ok: false, error: `Validation failed: ${validation.errors.join(' ')}`.trim() };
+      }
+      updated.classId = this.resolveClassId(validation.output.classId);
+      updated.graph = makeRoadReady({ ...validation.output, classId: updated.classId });
+    }
+
+    entries[index] = updated;
+    this.persist();
+    if (changes.graph) this.emitSaved(vehicleId);
+    return { ok: true, vehicle: updated };
   }
 
   getGarageEntries(): GarageEntry[] {
@@ -202,6 +235,11 @@ export class GarageStore {
     return { ok: true, vehicle: activeVehicle };
   }
 
+  private emitSaved(vehicleId: string): void {
+    const profile = this.profileStore.getActiveProfile();
+    this.telemetry?.emit('vehicle_saved', buildTelemetryPayload({ profile, vehicleId }, this.now));
+  }
+
   private getActiveProfileId(): string | null {
     return this.profileStore.getActiveProfile()?.id ?? null;
   }
@@ -233,9 +271,7 @@ export class GarageStore {
       id: this.generateVehicleId(),
       name: `${fallbackClass.name} Starter`,
       classId: fallbackClass.id,
-      graph: {
-        ...fallbackClass.defaultGraph,
-      },
+      graph: structuredClone(fallbackClass.defaultGraph),
     };
   }
 
@@ -252,7 +288,9 @@ export class GarageStore {
       const normalizedProfiles: Record<string, ProfileGarageState> = {};
       for (const [profileId, profileState] of Object.entries(profiles)) {
         const entries = Array.isArray(profileState?.entries)
-          ? profileState.entries.filter((entry): entry is GarageEntry => typeof entry?.id === 'string')
+          ? profileState.entries
+              .filter((entry): entry is GarageEntry => typeof entry?.id === 'string')
+              .map((entry) => this.restoreEntry(entry))
           : [];
         const activeVehicleId = typeof profileState?.activeVehicleId === 'string' ? profileState.activeVehicleId : null;
         normalizedProfiles[profileId] = { entries, activeVehicleId };
@@ -262,6 +300,14 @@ export class GarageStore {
     } catch {
       return { profiles: {} };
     }
+  }
+
+  private restoreEntry(saved: GarageEntry): GarageEntry {
+    // Even when a graph has errors, the output holds every part that could be kept.
+    const { output } = validateVehicleGraph(saved.graph);
+    const classId = this.resolveClassId(saved.graph?.classId ?? saved.classId);
+    const name = typeof saved.name === 'string' && saved.name.trim().length >= 2 ? saved.name : 'My ride';
+    return { id: saved.id, name, classId, graph: makeRoadReady({ ...output, classId }) };
   }
 
   private persist(): void {

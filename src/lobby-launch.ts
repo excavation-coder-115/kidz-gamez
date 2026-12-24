@@ -53,6 +53,10 @@ export class LobbyLaunchController {
     return this.prompt;
   }
 
+  getActiveCabinet(): CabinetInteractionTarget | null {
+    return this.activeCabinet;
+  }
+
   getErrorModalMessage(): string | null {
     return this.errorModalMessage;
   }

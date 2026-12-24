@@ -1,81 +1,36 @@
 # Kidz Gamez
 
-A browser-based 3D arcade project, now featuring a first playable motocross prototype inspired by classic MX-style gameplay.
+A browser 3D arcade for ages 3 to 12. Kids build a vehicle, drive it around a toy park, play games, and spend the coins they win on new parts.
 
-## Yes — Bun works great here
+## Run it
 
-This project can be run with **Bun** as the package manager and script runner (recommended), while still staying compatible with npm if needed.
-
-## What this scaffold includes
-
-- A Vite + TypeScript web app with Three.js.
-- A first playable motocross prototype with rolling dirt terrain, jumps, simple bike physics, and trick scoring.
-- AI bot riders for a light race simulation with lap and position tracking.
-- On-screen HUD and keyboard controls for speed, jumps, tricks, and resets.
-
-## Suggested repo organization
-
-```txt
-kidz-gamez/
-├─ src/
-│  ├─ main.ts                # Main arcade website entry (3D lobby)
-│  ├─ style.css              # Global app styles
-│  └─ games/                 # Future per-game manifests/components
-├─ public/                   # Static assets (textures, audio, icons)
-├─ docs/
-│  ├─ architecture.md        # Product and technical architecture notes
-│  └─ game-template.md       # Checklist for new game modules
-└─ package.json
-```
-
-## Getting started (Bun)
-
-1. Install dependencies:
-
-   ```bash
-   bun install
-   ```
-
-2. Run in development mode:
-
-   ```bash
-   bun run dev
-   ```
-
-3. Build for production:
-
-   ```bash
-   bun run build
-   ```
-
-4. Preview production build:
-
-   ```bash
-   bun run preview
-   ```
-
-## npm fallback (optional)
-
-If Bun is unavailable in your environment, you can still use npm:
+Needs [Bun](https://bun.sh).
 
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev      # dev server
+bun test         # unit tests
+bun run build    # typecheck, build, asset budget
 ```
 
-## Next steps
+In dev, `/?play=/games/mx-mini` (or any route) skips setup with a throwaway driver who has coins to spend.
 
-- Add routing (e.g., React Router, Vue Router, or a custom router) so each `route` opens a real game page.
-- Move game metadata into JSON/TS manifests under `src/games/`.
-- Add avatar or first-person controls so kids can "walk" in the arcade.
-- Persist progress/profile data for each child.
+## What's inside
 
+| Place | Route | Ages |
+| --- | --- | --- |
+| Lobby park | `/lobby` | all |
+| Garage | `/garage` | all |
+| MX Mini | `/games/mx-mini` | 6-12 |
+| Smash Yard | `/games/smash-yard` | 3-12 |
+| Critter Pop | `/games/critter-pop` | 3-8 |
 
-## MX Mini Prototype controls
+Controls everywhere: arrow keys or WASD to move, Space for the main action, Shift for the second one, Escape to pause. Touch and gamepad work too.
 
-- `W`: Throttle
-- `S`: Brake / reverse
-- `A` / `D`: Steer
-- `Space`: Jump
-- `Q` / `E`: Air trick spin
-- `R`: Reset rider
+Setup and switching drivers sit behind a grown-up check. Profiles, progress and vehicles stay in the browser's local storage, and nothing is sent anywhere.
+
+## Learn more
+
+- [V2 plan and what changed](docs/v2-experience-plan.md)
+- [Adding a game](docs/game-template.md)
+- [Telemetry events](docs/telemetry-events.md)

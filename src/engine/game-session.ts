@@ -24,6 +24,8 @@ export interface FinishOptions extends GameResult {
 const COUNTDOWN = ['3', '2', '1'];
 const COUNTDOWN_STEP_MS = 650;
 const TOAST_MS = 1300;
+/** Results ignore input this long, so mashing a game button at the finish doesn't skip them. */
+const RESULTS_GUARD_MS = 1200;
 
 /** The frame every game shares: how-to card, countdown, HUD, pause menu and results. */
 export class GameSession {
@@ -113,10 +115,16 @@ export class GameSession {
       stats.append(row);
     }
     card.append(stars, stats);
-    this.addActions(card, [
+    const actions = this.addActions(card, [
       ['Play again', () => this.replay()],
       ['Back to arcade', () => this.exit()],
     ]);
+    const buttons = Array.from(actions.querySelectorAll('button'));
+    buttons.forEach((button) => (button.disabled = true));
+    window.setTimeout(() => {
+      buttons.forEach((button) => (button.disabled = false));
+      buttons[0].focus();
+    }, RESULTS_GUARD_MS);
   }
 
   private showIntro(): void {
@@ -221,7 +229,7 @@ export class GameSession {
     this.card = null;
   }
 
-  private addActions(card: HTMLElement, actions: Array<[string, () => void]>): void {
+  private addActions(card: HTMLElement, actions: Array<[string, () => void]>): HTMLElement {
     const row = el('div', 'actions');
     actions.forEach(([label, onClick], i) => {
       const button = el('button', i === 0 ? 'button' : 'button button--quiet', label);
@@ -235,6 +243,7 @@ export class GameSession {
     });
     card.append(row);
     row.querySelector('button')?.focus();
+    return row;
   }
 }
 

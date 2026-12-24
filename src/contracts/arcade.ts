@@ -1,3 +1,6 @@
+import type { ArcadeAudio } from '../engine/audio';
+import type { NavigationResult } from '../kernel';
+
 export type VehicleSupport = 'required' | 'optional' | 'none';
 export type LaunchMode = 'seamless' | 'load-screen';
 
@@ -65,6 +68,39 @@ export interface LaunchCheck {
   reason?: string;
 }
 
+/** What a game hands back when a round ends. */
+export interface GameResult {
+  score: number;
+  stars: 1 | 2 | 3;
+  /** Coins picked up during play. The star bonus is added on top. */
+  coins: number;
+}
+
+export interface RecordedResult {
+  coinsAwarded: number;
+  totalCoins: number;
+  isBestScore: boolean;
+}
+
+export interface GameProgress {
+  bestScore: number;
+  bestStars: number;
+  plays: number;
+}
+
+/** Everything a scene may ask of the arcade around it. */
+export interface ArcadeServices {
+  audio: ArcadeAudio;
+  navigate(route: string): Promise<NavigationResult>;
+  exitToHub(): Promise<NavigationResult>;
+  /** Opens the driver picker, which sits behind the parent gate. */
+  openProfiles(): void;
+  getActiveVehicle(): VehicleGraphV1;
+  recordResult(gameId: string, result: GameResult): RecordedResult;
+  getGameProgress(gameId: string): GameProgress;
+  getCoins(): number;
+}
+
 export interface KernelContext {
   profile: ChildProfile | null;
   agePolicy: {
@@ -74,6 +110,7 @@ export interface KernelContext {
     emit: (eventType: string, payload?: unknown) => void;
   };
   mount: HTMLElement;
+  services: ArcadeServices;
 }
 
 export interface ArcadeScene {
@@ -84,6 +121,7 @@ export interface ArcadeScene {
 export interface ArcadePlugin {
   id: string;
   route: string;
+  /** Present on games only. Arcade spaces such as the lobby and garage have none. */
   manifest?: GameManifestV1;
   canLaunch(profile: ChildProfile | null): LaunchCheck;
   createScene(ctx: KernelContext): Promise<ArcadeScene> | ArcadeScene;

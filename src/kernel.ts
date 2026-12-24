@@ -34,6 +34,13 @@ export class DuplicatePluginError extends Error {
   }
 }
 
+export class DuplicateRouteError extends Error {
+  constructor(route: string) {
+    super(`A plugin is already registered for route "${route}".`);
+    this.name = 'DuplicateRouteError';
+  }
+}
+
 export class PluginRegistry {
   private readonly byId = new Map<string, ArcadePlugin>();
   private readonly byRoute = new Map<string, ArcadePlugin>();
@@ -41,6 +48,9 @@ export class PluginRegistry {
   register(plugin: ArcadePlugin): void {
     if (this.byId.has(plugin.id)) {
       throw new DuplicatePluginError(plugin.id);
+    }
+    if (this.byRoute.has(plugin.route)) {
+      throw new DuplicateRouteError(plugin.route);
     }
 
     this.byId.set(plugin.id, plugin);
@@ -62,6 +72,7 @@ export class Kernel {
     plugin: ArcadePlugin;
     scene: ArcadeScene;
   } | null = null;
+  private navigating = false;
 
   constructor(
     private readonly context: KernelContext,
@@ -70,6 +81,19 @@ export class Kernel {
   ) {}
 
   async navigateTo(route: string): Promise<NavigationResult> {
+    if (this.navigating) {
+      return { ok: false, route, reason: 'Another launch is already in progress.' };
+    }
+
+    this.navigating = true;
+    try {
+      return await this.switchTo(route);
+    } finally {
+      this.navigating = false;
+    }
+  }
+
+  private async switchTo(route: string): Promise<NavigationResult> {
     const nextPlugin = this.registry.getByRoute(route);
     if (!nextPlugin) {
       const message = `No game is available for route "${route}".`;
@@ -88,6 +112,7 @@ export class Kernel {
     }
 
     const previous = this.current;
+    let nextScene: ArcadeScene | null = null;
 
     try {
       if (previous) {
@@ -98,21 +123,25 @@ export class Kernel {
       }
 
       const scene = await nextPlugin.createScene(this.context);
+      nextScene = scene;
       await scene.activate();
       await nextPlugin.onEnter(this.context);
 
       this.current = { route, plugin: nextPlugin, scene };
-      this.context.telemetry.emit(
-        'game_runtime_loaded',
-        buildTelemetryPayload({
-          profile: this.context.profile,
-          gameId: nextPlugin.id,
-          manifestId: nextPlugin.manifest?.id,
-        }),
-      );
+      if (nextPlugin.manifest) {
+        this.context.telemetry.emit(
+          'game_runtime_loaded',
+          buildTelemetryPayload({
+            profile: this.context.profile,
+            gameId: nextPlugin.id,
+            manifestId: nextPlugin.manifest.id,
+          }),
+        );
+      }
 
       return { ok: true, route };
     } catch (cause) {
+      await this.disposeFailedScene(nextScene);
       this.context.mount.replaceChildren();
       const message = 'We could not switch games right now. Please try again.';
       this.log({
@@ -126,6 +155,14 @@ export class Kernel {
       });
 
       return { ok: false, route, errorMessage: message, requiresHubRecovery: true };
+    }
+  }
+
+  private async disposeFailedScene(scene: ArcadeScene | null): Promise<void> {
+    try {
+      await scene?.dispose();
+    } catch {
+      // The launch failure is what gets reported; a second error here would only hide it.
     }
   }
 

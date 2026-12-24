@@ -1,5 +1,8 @@
 import schema from './schemas/game-manifest.v1.schema.json';
 
+import { CRITTER_POP_MANIFEST } from './games/critter-pop/manifest';
+import { MX_MINI_MANIFEST } from './games/mx-mini/manifest';
+import { SMASH_YARD_MANIFEST } from './games/smash-yard/manifest';
 import type { AgeBand, GameManifestV1, LaunchMode, VehicleSupport } from './contracts/arcade';
 
 type CabinetType = GameManifestV1['cabinetType'];
@@ -113,7 +116,7 @@ export function loadManifestsFromSource(source: unknown[], options: ManifestLoad
   return valid.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
-export const STATIC_MANIFEST_V1_SOURCE: unknown[] = [];
+export const STATIC_MANIFEST_V1_SOURCE: unknown[] = [MX_MINI_MANIFEST, SMASH_YARD_MANIFEST, CRITTER_POP_MANIFEST];
 
 export function loadStaticManifestV1(options: ManifestLoaderOptions = {}): GameManifestV1[] {
   return loadManifestsFromSource(STATIC_MANIFEST_V1_SOURCE, options);

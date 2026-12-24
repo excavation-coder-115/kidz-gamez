@@ -135,7 +135,15 @@ describe('T06 builder scene with snap modules', () => {
 
   test('module palette exposes constrained registry', () => {
     const ids = BUILDER_MODULES.map((entry) => entry.id);
-    expect(ids).toEqual(['chassis-core', 'wheel-standard', 'engine-v1', 'wing-mini']);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    // Saved builds reference these ids, so they must never be renamed or removed.
+    expect(ids).toEqual(expect.arrayContaining(['chassis-core', 'wheel-standard', 'engine-v1', 'wing-mini']));
+
+    const accepted = new Set(BUILDER_MODULES.flatMap((entry) => entry.sockets.flatMap((socket) => socket.accepts)));
+    for (const entry of BUILDER_MODULES) {
+      expect(entry.rootAllowed || accepted.has(entry.kind)).toBeTrue();
+    }
   });
 
   test('addModule returns cloned nodes so external mutation does not alter scene state', () => {

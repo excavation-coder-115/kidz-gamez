@@ -14,9 +14,12 @@
     "perf:first-interactive": "bun scripts/measure-first-interactive.mjs --profile desktop-mid --budget-ms 2500"
   },
   "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/lilita-one": "^5.3.1",
     "three": "^0.176.0"
   },
   "devDependencies": {
+    "@types/three": "0.176.0",
     "typescript": "^5.8.3",
     "vite": "^5.4.19"
   }

@@ -165,4 +165,35 @@ describe('T01 kernel foundation', () => {
       pluginId: 'broken',
     });
   });
+
+  test('rejects a second plugin on the same route', () => {
+    const registry = new PluginRegistry();
+    registry.register(makePlugin({ id: 'one', route: '/same', events: [] }));
+
+    expect(() => registry.register(makePlugin({ id: 'two', route: '/same', events: [] }))).toThrow('/same');
+  });
+
+  test('disposes a scene that was created but failed to enter', async () => {
+    const registry = new PluginRegistry();
+    const disposeCounter = { count: 0 };
+    registry.register(makePlugin({ id: 'broken', route: '/broken', events: [], disposeCounter, throwInOnEnter: true }));
+
+    await new Kernel(makeContext(), registry).navigateTo('/broken');
+
+    expect(disposeCounter.count).toBe(1);
+  });
+
+  test('ignores a second launch while one is in progress', async () => {
+    const events: string[] = [];
+    const registry = new PluginRegistry();
+    registry.register(makePlugin({ id: 'one', route: '/one', events }));
+    registry.register(makePlugin({ id: 'two', route: '/two', events }));
+    const kernel = new Kernel(makeContext(), registry);
+
+    const [first, second] = await Promise.all([kernel.navigateTo('/one'), kernel.navigateTo('/two')]);
+
+    expect(first.ok).toBeTrue();
+    expect(second.ok).toBeFalse();
+    expect(events).not.toContain('scene:two:activate');
+  });
 });

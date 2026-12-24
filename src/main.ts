@@ -1,7 +1,8 @@
+import '@fontsource/lilita-one/latin.css';
+import '@fontsource-variable/nunito/wght.css';
 import './style.css';
-import type { KernelContext } from './contracts/arcade';
-import { Kernel, PluginRegistry } from './kernel';
-import { createMxMiniPlugin } from './games/mx-mini/plugin';
+import { startArcade } from './app-shell';
+import { el } from './engine/game-session';
 import { decideBootPath } from './runtime-guardrails';
 
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -9,48 +10,23 @@ if (!app) {
   throw new Error('App root was not found.');
 }
 
-const probeCanvas = document.createElement('canvas');
-const webglContext = (probeCanvas.getContext('webgl') ??
-  probeCanvas.getContext('experimental-webgl')) as WebGLRenderingContext | null;
+const probeContext = document.createElement('canvas').getContext('webgl2');
 const bootDecision = decideBootPath({
-  hasWebGLRenderingContext: typeof WebGLRenderingContext !== 'undefined',
-  webglContextAvailable: Boolean(webglContext),
-  maxTextureSize: webglContext ? Number(webglContext.getParameter(webglContext.MAX_TEXTURE_SIZE)) : 0,
+  hasWebGLRenderingContext: typeof WebGL2RenderingContext !== 'undefined',
+  webglContextAvailable: Boolean(probeContext),
+  maxTextureSize: probeContext ? Number(probeContext.getParameter(probeContext.MAX_TEXTURE_SIZE)) : 0,
   userAgent: navigator.userAgent,
 });
+probeContext?.getExtension('WEBGL_lose_context')?.loseContext();
 
 if (bootDecision.type === 'unsupported-device') {
-  app.innerHTML = `
-    <section class="panel">
-      <h1>Device unsupported</h1>
-      <p>${bootDecision.message}</p>
-      <p>${bootDecision.reasons.join(' ')}</p>
-    </section>
-  `;
+  const card = el('section', 'card');
+  card.append(
+    el('h1', '', 'This device can’t open the arcade'),
+    el('p', '', bootDecision.message),
+    el('p', '', bootDecision.reasons.join(' ')),
+  );
+  app.append(card);
 } else {
-  const context: KernelContext = {
-    profile: null,
-    agePolicy: { canLaunch: () => ({ allowed: true }) },
-    telemetry: {
-      emit: (eventType, payload) => {
-        if (import.meta.env?.DEV) {
-          // eslint-disable-next-line no-console
-          console.debug('[telemetry]', eventType, payload);
-        }
-      },
-    },
-    mount: app,
-  };
-
-  const registry = new PluginRegistry();
-  registry.register(createMxMiniPlugin());
-
-  const kernel = new Kernel(context, registry, {
-    emit: (event) => {
-      // eslint-disable-next-line no-console
-      console.error('[kernel]', event);
-    },
-  });
-
-  void kernel.navigateTo('/games/mx-mini');
+  void startArcade(app);
 }

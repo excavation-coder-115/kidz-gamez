@@ -1,4 +1,5 @@
 import type { VehicleGraphV1 } from './contracts/arcade';
+import { BuilderSceneModel } from './builder-scene';
 import { validateVehicleGraph } from './vehicle-validator';
 import type { ProfileStore, StorageLike } from './profile-store';
 import { buildTelemetryPayload } from './telemetry';
@@ -29,34 +30,23 @@ export type GarageResult =
   | { ok: true; vehicle: GarageEntry }
   | { ok: false; error: string };
 
+function starterGraph(classId: string): VehicleGraphV1 {
+  const builder = new BuilderSceneModel({ classId });
+  const root = builder.addModule({ moduleId: 'chassis-core' });
+  if (root.ok) {
+    const parentId = root.node.id;
+    for (const socketId of ['wheel-left', 'wheel-right', 'wheel-rear-left', 'wheel-rear-right']) {
+      builder.addModule({ moduleId: 'wheel-standard', parentId, socketId });
+    }
+    builder.addModule({ moduleId: 'engine-v1', parentId, socketId: 'rear-mount' });
+  }
+  return builder.exportGraph();
+}
+
 export const VEHICLE_CLASS_REGISTRY: VehicleClassDefinition[] = [
-  {
-    id: 'speedster',
-    name: 'Speedster',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'speedster',
-      nodes: [],
-    },
-  },
-  {
-    id: 'hauler',
-    name: 'Hauler',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'hauler',
-      nodes: [],
-    },
-  },
-  {
-    id: 'glider',
-    name: 'Glider',
-    defaultGraph: {
-      schemaVersion: 1,
-      classId: 'glider',
-      nodes: [],
-    },
-  },
+  { id: 'speedster', name: 'Speedster', defaultGraph: starterGraph('speedster') },
+  { id: 'hauler', name: 'Hauler', defaultGraph: starterGraph('hauler') },
+  { id: 'glider', name: 'Glider', defaultGraph: starterGraph('glider') },
 ];
 
 export class GarageStore {

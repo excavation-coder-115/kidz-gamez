@@ -1,6 +1,6 @@
 import type { VehicleGraphNodeV1, VehicleGraphV1 } from './contracts/arcade';
 
-type ModuleKind = 'chassis' | 'wheel' | 'engine' | 'wing';
+export type ModuleKind = 'chassis' | 'wheel' | 'engine' | 'wing' | 'bumper' | 'topper';
 
 interface ModuleSocket {
   id: string;
@@ -11,8 +11,14 @@ export interface BuilderModuleDefinition {
   id: string;
   name: string;
   kind: ModuleKind;
+  /** Coins to unlock in the garage. 0 means every child starts with it. */
+  cost: number;
   sockets: ModuleSocket[];
   rootAllowed?: boolean;
+}
+
+function part(id: string, name: string, kind: ModuleKind, cost: number): BuilderModuleDefinition {
+  return { id, name, kind, cost, sockets: [] };
 }
 
 export const BUILDER_MODULES: BuilderModuleDefinition[] = [
@@ -20,32 +26,31 @@ export const BUILDER_MODULES: BuilderModuleDefinition[] = [
     id: 'chassis-core',
     name: 'Core Chassis',
     kind: 'chassis',
+    cost: 0,
     rootAllowed: true,
     sockets: [
+      // wheel-left and wheel-right are the front pair; the names predate four-wheelers and are in saved builds.
       { id: 'wheel-left', accepts: ['wheel'] },
       { id: 'wheel-right', accepts: ['wheel'] },
+      { id: 'wheel-rear-left', accepts: ['wheel'] },
+      { id: 'wheel-rear-right', accepts: ['wheel'] },
+      { id: 'front-mount', accepts: ['bumper'] },
       { id: 'rear-mount', accepts: ['engine', 'wing'] },
-      { id: 'top-mount', accepts: ['wing'] },
+      { id: 'top-mount', accepts: ['wing', 'topper'] },
     ],
   },
-  {
-    id: 'wheel-standard',
-    name: 'Standard Wheel',
-    kind: 'wheel',
-    sockets: [],
-  },
-  {
-    id: 'engine-v1',
-    name: 'Engine V1',
-    kind: 'engine',
-    sockets: [],
-  },
-  {
-    id: 'wing-mini',
-    name: 'Mini Wing',
-    kind: 'wing',
-    sockets: [],
-  },
+  part('wheel-standard', 'Standard Wheel', 'wheel', 0),
+  part('wheel-monster', 'Monster Wheel', 'wheel', 60),
+  part('wheel-star', 'Star Wheel', 'wheel', 90),
+  part('engine-v1', 'Engine V1', 'engine', 0),
+  part('engine-rocket', 'Rocket', 'engine', 120),
+  part('wing-mini', 'Mini Wing', 'wing', 0),
+  part('wing-mega', 'Mega Wing', 'wing', 80),
+  part('bumper-plow', 'Plow', 'bumper', 50),
+  part('bumper-horns', 'Bull Horns', 'bumper', 70),
+  part('topper-flag', 'Flag', 'topper', 0),
+  part('topper-siren', 'Siren', 'topper', 40),
+  part('topper-crown', 'Crown', 'topper', 150),
 ];
 
 interface BuilderNode {

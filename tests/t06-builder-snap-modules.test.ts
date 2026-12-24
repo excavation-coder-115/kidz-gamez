@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { ParentGateChallenge } from '../src/parent-gate';
-import { GarageStore } from '../src/garage-store';
+import { GarageStore, VEHICLE_CLASS_REGISTRY } from '../src/garage-store';
 import { BuilderSceneModel, BUILDER_MODULES } from '../src/builder-scene';
 import { InMemoryStorage, ProfileStore } from '../src/profile-store';
 
@@ -163,5 +163,67 @@ describe('T06 builder scene with snap modules', () => {
     expect(exported.nodes[0].moduleId).toBe('chassis-core');
     expect(exported.nodes[0].socketId).toBeUndefined();
     expect(exported.nodes[0].transform.tx).toBe(0);
+  });
+
+  test('a saved build can be opened, edited and exported again', () => {
+    const graph = { ...VEHICLE_CLASS_REGISTRY[2].defaultGraph, cosmetics: { paintId: 'paint-teal', decalIds: ['a'] } };
+    const opened = BuilderSceneModel.fromGraph(graph);
+    expect(opened.ok).toBeTrue();
+    if (!opened.ok) return;
+
+    expect(opened.value.exportGraph()).toEqual(graph);
+
+    opened.value.setPaint('paint-plum');
+    opened.value.setClass('hauler');
+    const added = opened.value.addModule({ moduleId: 'topper-flag', parentId: graph.nodes[0].id, socketId: 'top-mount' });
+    const edited = opened.value.exportGraph();
+
+    expect(edited.classId).toBe('hauler');
+    expect(edited.cosmetics).toEqual({ paintId: 'paint-plum', decalIds: ['a'] });
+    expect(added.ok && graph.nodes.every((node) => node.id !== added.node.id)).toBeTrue();
+    expect(graph.cosmetics.paintId).toBe('paint-teal');
+  });
+
+  test('opening a broken build fails instead of guessing', () => {
+    const { defaultGraph } = VEHICLE_CLASS_REGISTRY[0];
+    const [root, wheel] = defaultGraph.nodes;
+    const open = (...nodes: typeof defaultGraph.nodes) => BuilderSceneModel.fromGraph({ ...defaultGraph, nodes }).ok;
+
+    expect(open(root, wheel)).toBeTrue();
+    expect(open(root, { ...wheel, moduleId: 'jetpack' })).toBeFalse();
+    expect(open(root, { ...wheel, id: root.id })).toBeFalse();
+    expect(open(root, wheel, { ...wheel, id: 'twin' })).toBeFalse();
+    expect(open(wheel)).toBeFalse();
+  });
+
+  test('replacing a part swaps, fills or empties one socket', () => {
+    const { defaultGraph } = VEHICLE_CLASS_REGISTRY[0];
+    const opened = BuilderSceneModel.fromGraph(defaultGraph);
+    if (!opened.ok) throw new Error(opened.error);
+    const builder = opened.value;
+    const parentId = defaultGraph.nodes[0].id;
+    const inSocket = (socketId: string) =>
+      builder.exportGraph().nodes.filter((node) => node.socketId === socketId).map((node) => node.moduleId);
+
+    expect(builder.replaceModule({ parentId, socketId: 'rear-mount', moduleId: 'engine-rocket' }).ok).toBeTrue();
+    expect(inSocket('rear-mount')).toEqual(['engine-rocket']);
+
+    expect(builder.replaceModule({ parentId, socketId: 'rear-mount', moduleId: 'topper-crown' }).ok).toBeFalse();
+    expect(builder.replaceModule({ parentId, socketId: 'rear-mount', moduleId: 'jetpack' }).ok).toBeFalse();
+    expect(builder.replaceModule({ parentId, socketId: 'side-mount', moduleId: 'wing-mini' }).ok).toBeFalse();
+    expect(inSocket('rear-mount')).toEqual(['engine-rocket']);
+
+    expect(builder.replaceModule({ parentId, socketId: 'rear-mount', moduleId: null }).ok).toBeTrue();
+    expect(inSocket('rear-mount')).toEqual([]);
+    expect(builder.replaceModule({ parentId, socketId: 'rear-mount', moduleId: 'wing-mini' }).ok).toBeTrue();
+    expect(inSocket('rear-mount')).toEqual(['wing-mini']);
+  });
+
+  test('a full build can still swap parts', () => {
+    const builder = new BuilderSceneModel({ classId: 'speedster', maxParts: 2 });
+    const root = builder.addModule({ moduleId: 'chassis-core' });
+    const parentId = root.ok ? root.node.id : '';
+    builder.addModule({ moduleId: 'topper-flag', parentId, socketId: 'top-mount' });
+    expect(builder.replaceModule({ parentId, socketId: 'top-mount', moduleId: 'topper-siren' }).ok).toBeTrue();
   });
 });

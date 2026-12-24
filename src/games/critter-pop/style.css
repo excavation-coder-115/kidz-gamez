@@ -1,0 +1,15 @@
+.critter-again {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  translate: -50% -50%;
+  border-radius: 50%;
+}
+
+.critter-again svg {
+  width: 38px;
+  height: 38px;
+}

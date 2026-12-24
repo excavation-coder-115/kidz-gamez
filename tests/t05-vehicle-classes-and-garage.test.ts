@@ -21,6 +21,15 @@ function makeGraph(classId = 'speedster'): VehicleGraphV1 {
   };
 }
 
+function makeGarage() {
+  const storage = new InMemoryStorage();
+  const profileStore = withParentReady(storage);
+  const created = profileStore.createProfile({ name: 'Remy', ageBandId: 'age-6-8' });
+  const events: string[] = [];
+  const garage = new GarageStore(storage, profileStore, { emit: (type) => void events.push(type) });
+  return { garage, storage, profileStore, events, profileId: created.ok ? created.profile.id : '' };
+}
+
 describe('T05 vehicle classes and garage persistence', () => {
   test('persistence keying isolates vehicles across child profiles', () => {
     const storage = new InMemoryStorage();
@@ -141,5 +150,73 @@ describe('T05 vehicle classes and garage persistence', () => {
     expect(profileStore.selectProfile(ivyId).ok).toBeTrue();
 
     expect(garage.getGarageEntries().map((entry) => entry.name)).toEqual(['Ivy Wing']);
+  });
+
+  test('updating a vehicle changes only what was given and survives a reload', () => {
+    const { garage, storage, profileStore, events } = makeGarage();
+    const saved = garage.saveVehicle({ name: 'First', graph: makeGraph('speedster') });
+    const other = garage.saveVehicle({ name: 'Second', graph: makeGraph('glider') });
+    const id = saved.ok ? saved.vehicle.id : '';
+    events.length = 0;
+
+    expect(garage.updateVehicle(id, { name: '  Turbo Taco ' }).ok).toBeTrue();
+    expect(events).toEqual([]);
+    const painted = { ...VEHICLE_CLASS_REGISTRY[1].defaultGraph, cosmetics: { paintId: 'paint-teal' } };
+    expect(garage.updateVehicle(id, { graph: painted }).ok).toBeTrue();
+    expect(events).toEqual(['vehicle_saved']);
+
+    const [first, second] = new GarageStore(storage, profileStore).getGarageEntries();
+    expect(first).toEqual({ id, name: 'Turbo Taco', classId: 'hauler', graph: painted });
+    expect(second.name).toBe('Second');
+    expect(garage.getActiveVehicle()?.id).toBe(other.ok ? other.vehicle.id : '');
+  });
+
+  test('a refused update leaves the saved vehicle alone', () => {
+    const { garage } = makeGarage();
+    const saved = garage.saveVehicle({ name: 'Keeper', graph: makeGraph() });
+    const id = saved.ok ? saved.vehicle.id : '';
+    const before = structuredClone(garage.getGarageEntries());
+
+    expect(garage.updateVehicle(id, { name: ' x ' }).ok).toBeFalse();
+    const wheel = VEHICLE_CLASS_REGISTRY[0].defaultGraph.nodes[1];
+    const broken = { ...makeGraph(), nodes: [{ ...wheel, parentId: 'ghost', socketId: 'nope' }] };
+    expect(garage.updateVehicle(id, { name: 'Fine', graph: broken }).ok).toBeFalse();
+    expect(garage.updateVehicle('nobody', { name: 'Fine' }).ok).toBeFalse();
+    expect(garage.getGarageEntries()).toEqual(before);
+  });
+
+  test('older and damaged saves come back with wheels', () => {
+    const { storage, profileStore, profileId } = makeGarage();
+    const [root, wheel, , , , engine] = VEHICLE_CLASS_REGISTRY[0].defaultGraph.nodes;
+    const cosmetics = { paintId: 'paint-teal' };
+    const entries = [
+      { id: 'empty', name: 'Empty', classId: 'hauler', graph: { ...makeGraph('hauler'), cosmetics } },
+      { id: 'bare', name: 'Bare', classId: 'glider', graph: { ...makeGraph('glider'), nodes: [root] } },
+      { id: 'one-wheel', graph: { ...makeGraph(), nodes: [root, { ...wheel, moduleId: 'wheel-star' }] } },
+      { id: 'lost-part', name: 'Lost', graph: { ...makeGraph(), nodes: [root, engine, { ...wheel, parentId: 'x', socketId: 'y' }] } },
+      { id: 'no-graph', name: 'Gone' },
+    ];
+    const state = { profiles: { [profileId]: { entries, activeVehicleId: 'bare' } } };
+    storage.setItem('kidz-gamez.garage.v1', JSON.stringify(state));
+
+    const garage = new GarageStore(storage, profileStore);
+    const loaded = garage.getGarageEntries();
+
+    expect(loaded.map((entry) => entry.id)).toEqual(entries.map((entry) => entry.id));
+    for (const { graph } of loaded) {
+      expect(graph.nodes.filter((node) => node.moduleId.startsWith('wheel-'))).toHaveLength(4);
+    }
+    expect(loaded[0].graph).toMatchObject({ classId: 'hauler', cosmetics });
+    expect(loaded[2].graph.nodes.filter((node) => node.moduleId === 'wheel-star')).toHaveLength(4);
+    expect(loaded[2].name.length).toBeGreaterThan(1);
+    expect(loaded[3].graph.nodes.some((node) => node.moduleId === 'engine-v1')).toBeTrue();
+    expect(garage.getActiveVehicle()?.id).toBe('bare');
+  });
+
+  test('editing a starter vehicle never touches the shared class default', () => {
+    const { garage } = makeGarage();
+    const starter = garage.getActiveVehicle();
+    expect(starter?.graph).toEqual(VEHICLE_CLASS_REGISTRY[0].defaultGraph);
+    expect(starter?.graph.nodes[0]).not.toBe(VEHICLE_CLASS_REGISTRY[0].defaultGraph.nodes[0]);
   });
 });

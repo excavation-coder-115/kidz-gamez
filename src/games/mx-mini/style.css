@@ -1,0 +1,119 @@
+.mx-map {
+  position: absolute;
+  top: calc(max(1rem, env(safe-area-inset-top)) + 72px);
+  right: max(1rem, env(safe-area-inset-right));
+  width: clamp(96px, 15vw, 168px);
+  filter: drop-shadow(0 3px 0 rgb(38 48 79 / 0.35));
+}
+
+.mx-map path {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.mx-map-edge {
+  stroke: var(--ink);
+  stroke-width: 19;
+}
+
+.mx-map-road {
+  stroke: var(--cream);
+  stroke-width: 11;
+}
+
+.mx-map-line {
+  stroke: var(--tomato);
+  stroke-width: 5;
+}
+
+.mx-map-dot,
+.mx-map-you {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.mx-map-you {
+  stroke: #fff;
+  stroke-width: 4.5;
+}
+
+.mx-boost {
+  position: absolute;
+  left: 50%;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  border-radius: 18px;
+  translate: -50% 0;
+  background: var(--ink);
+  box-shadow: 0 5px 0 #131a30;
+}
+
+.mx-boost--on {
+  background: var(--tomato);
+  box-shadow: 0 5px 0 var(--tomato-deep);
+}
+
+.mx-bolt {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.mx-bolt i {
+  position: absolute;
+  inset: 0;
+  background: var(--teal);
+  transform: scaleY(0);
+  transform-origin: bottom;
+  transition: transform 160ms;
+}
+
+.mx-bolt--full i {
+  background: var(--mustard);
+}
+
+.mx-bolt svg {
+  position: relative;
+  height: 30px;
+  fill: rgb(255 255 255 / 0.55);
+}
+
+.mx-bolt--full svg {
+  fill: #fff;
+  stroke: #c47f00;
+  stroke-width: 1.5;
+}
+
+.mx-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(max(1rem, env(safe-area-inset-top)) + 0.4rem);
+  padding: 0.3rem 1.1rem 0.4rem;
+  border-radius: 14px;
+  translate: -50% 0;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 0 4px 0 #d9b36b;
+  font-family: var(--display);
+  font-size: 1.35rem;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.mx-hint:empty {
+  display: none;
+}
+
+/* No room between the chips and the buttons, so the hint drops below them. */
+@media (max-width: 700px) {
+  .mx-hint {
+    top: calc(max(1rem, env(safe-area-inset-top)) + 5rem);
+  }
+}

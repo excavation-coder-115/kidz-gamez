@@ -1,0 +1,104 @@
+.lobby-hud {
+  max-width: calc(100% - 17.5rem);
+}
+
+.lobby-hud .hud-chip:first-child strong {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lobby-switch {
+  padding: 0.3rem 1rem 0.4rem;
+  font-size: 1.1rem;
+}
+
+.lobby-prompt,
+.lobby-hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(2.2rem, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+}
+
+.lobby-prompt > * {
+  animation: card-in 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.lobby-go {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 72px;
+  padding-inline: 2rem 1.4rem;
+  font-size: 2rem;
+}
+
+.lobby-go kbd {
+  color: var(--ink);
+  font-size: 1.3rem;
+}
+
+.lobby-locked,
+.lobby-hint {
+  padding: 0.8rem 1.4rem;
+  border-radius: 20px;
+  background: var(--cream);
+  box-shadow: 0 6px 0 #d9b36b;
+}
+
+.lobby-locked {
+  font-family: var(--display);
+  font-size: 1.6rem;
+  font-weight: 400;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.lobby-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  font-size: 1.15rem;
+}
+
+.lobby-hint[hidden] {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .lobby-hint,
+  .lobby-go kbd {
+    display: none;
+  }
+
+  /* The right thumb is free, and the stick owns the left corner. */
+  .lobby-prompt {
+    right: max(1.5rem, env(safe-area-inset-right));
+    left: auto;
+    translate: none;
+    max-width: calc(100vw - 13rem);
+  }
+
+  .lobby-go {
+    padding-inline: 1.6rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .lobby-hud {
+    max-width: calc(100% - 10rem);
+  }
+
+  .corner:has(.lobby-switch) {
+    flex-direction: column-reverse;
+    align-items: flex-end;
+  }
+
+  .lobby-go {
+    font-size: 1.5rem;
+  }
+}

@@ -1,0 +1,66 @@
+/* Last ten seconds: the time chip turns warm and beats once a second. */
+.smash-yard--hurry .hud-chip:first-child {
+  color: #fff;
+  background: var(--tomato);
+  box-shadow: 0 4px 0 var(--tomato-deep);
+  animation: smash-yard-beat 1s infinite;
+}
+
+.smash-yard--hurry .hud-chip:first-child span {
+  color: #fff;
+}
+
+.smash-yard-turbo {
+  position: absolute;
+  left: 50%;
+  bottom: max(1.2rem, env(safe-area-inset-bottom));
+  translate: -50% 0;
+  overflow: hidden;
+  width: 11rem;
+  padding: 0.35rem 0 0.45rem;
+  border-radius: 16px;
+  text-align: center;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 400;
+  background: var(--cream);
+  box-shadow: 0 4px 0 #d9b36b;
+}
+
+.smash-yard-turbo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--mustard);
+  transform: scaleX(var(--charge, 1));
+  transform-origin: left;
+}
+
+.smash-yard--recharging .smash-yard-turbo::before {
+  background: #f2dcae;
+}
+
+.smash-yard-turbo span {
+  position: relative;
+}
+
+/* On touch screens the Turbo button itself shows when it is ready. */
+@media (pointer: coarse) {
+  .smash-yard-turbo {
+    display: none;
+  }
+
+  .smash-yard--recharging .touch-button--action {
+    opacity: 0.5;
+  }
+}
+
+@keyframes smash-yard-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  12% {
+    transform: scale(1.14);
+  }
+}

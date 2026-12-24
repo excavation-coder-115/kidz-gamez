@@ -1,7 +1,8 @@
 import schema from './schemas/vehicle-graph.v1.schema.json';
 
 import type { VehicleGraphNodeV1, VehicleGraphV1, VehicleValidationResult } from './contracts/arcade';
-import { BUILDER_MODULES } from './builder-scene';
+import { BUILDER_MODULES, type BuilderModuleDefinition } from './builder-scene';
+import { VEHICLE_PAINTS } from './vehicle-paints';
 
 const DEFAULT_TRANSFORM: VehicleGraphNodeV1['transform'] = {
   tx: 0,
@@ -39,25 +40,21 @@ function isFiniteNumber(value: unknown): value is number {
 }
 
 function cloneGraph(graph: VehicleGraphV1): VehicleGraphV1 {
+  const { cosmetics, ...rest } = graph;
   return {
-    ...graph,
+    ...rest,
     nodes: graph.nodes.map((node) => ({
       ...node,
       transform: {
         ...node.transform,
       },
     })),
-    cosmetics: graph.cosmetics
-      ? {
-          ...graph.cosmetics,
-          decalIds: graph.cosmetics.decalIds ? [...graph.cosmetics.decalIds] : undefined,
-        }
-      : undefined,
+    ...(cosmetics === undefined ? {} : { cosmetics }),
   };
 }
 
-function moduleKind(moduleId: string): string | null {
-  return BUILDER_MODULES.find((entry) => entry.id === moduleId)?.kind ?? null;
+function findModule(moduleId: string): BuilderModuleDefinition | undefined {
+  return BUILDER_MODULES.find((entry) => entry.id === moduleId);
 }
 
 function sanitizeTransform(node: VehicleGraphNodeV1, warnings: string[]): void {
@@ -180,63 +177,12 @@ export function validateVehicleGraph(input: unknown): VehicleValidationResult {
     sanitizeTransform(node, warnings);
   }
 
-  if (!working.nodes.some((node) => node.moduleId === REQUIRED_CORE_MODULE_ID && !node.parentId && !node.socketId)) {
-    working.nodes.unshift({
-      id: 'auto_core_root',
-      moduleId: REQUIRED_CORE_MODULE_ID,
-      transform: { ...DEFAULT_TRANSFORM },
-    });
-    warnings.push('Inserted required core module chassis-core at root.');
-  }
-
-  const nodesById = new Map(working.nodes.map((node) => [node.id, node]));
-  const root = working.nodes.find((node) => node.moduleId === REQUIRED_CORE_MODULE_ID && !node.parentId && !node.socketId);
-
-  const socketUsage = new Set<string>();
-  for (const node of working.nodes) {
-    if (node.parentId && node.socketId && nodesById.has(node.parentId)) {
-      socketUsage.add(`${node.parentId}:${node.socketId}`);
-    }
-  }
-
-  for (const node of working.nodes) {
-    if (!node.parentId && !node.socketId) {
-      continue;
-    }
-
-    const parentIsValid = typeof node.parentId === 'string' && nodesById.has(node.parentId);
-    if (parentIsValid) {
-      continue;
-    }
-
-    if (!root) {
-      errors.push(`Node ${node.id} references missing parent ${String(node.parentId)} and could not be repaired.`);
-      continue;
-    }
-
-    const rootDefinition = BUILDER_MODULES.find((entry) => entry.id === root.moduleId);
-    const targetKind = moduleKind(node.moduleId);
-    const requestedSocket = typeof node.socketId === 'string' ? node.socketId : '';
-    const canAttachToRequestedSocket = Boolean(
-      rootDefinition?.sockets.some(
-        (socket) =>
-          socket.id === requestedSocket &&
-          targetKind !== null &&
-          socket.accepts.includes(targetKind as (typeof socket.accepts)[number]) &&
-          !socketUsage.has(`${root.id}:${requestedSocket}`),
-      ),
-    );
-
-    if (!canAttachToRequestedSocket) {
-      errors.push(`Node ${node.id} references missing parent ${String(node.parentId)} and could not be repaired.`);
-      continue;
-    }
-
-    node.parentId = root.id;
-    node.socketId = requestedSocket;
-    socketUsage.add(`${root.id}:${requestedSocket}`);
-    warnings.push(`Repaired parent reference for node ${node.id} by attaching to ${root.id}:${requestedSocket}.`);
-  }
+  sanitizeCosmetics(working, warnings);
+  const knownIds = new Set(working.nodes.map((node) => node.id));
+  working.nodes = dropUnknownModules(working.nodes, warnings);
+  renameDuplicateIds(working.nodes, knownIds, warnings);
+  const root = ensureSingleRoot(working, knownIds, warnings);
+  working.nodes = seatNodes(working.nodes, root, knownIds, warnings, errors);
 
   return {
     valid: errors.length === 0,
@@ -245,4 +191,132 @@ export function validateVehicleGraph(input: unknown): VehicleValidationResult {
     warnings,
     output: working,
   };
+}
+
+function sanitizeCosmetics(graph: VehicleGraphV1, warnings: string[]): void {
+  const cosmetics: unknown = graph.cosmetics;
+  if (cosmetics === undefined) return;
+
+  const source = isObject(cosmetics) ? cosmetics : {};
+  const paint = VEHICLE_PAINTS.find((entry) => entry.id === source.paintId);
+  const decalIds = Array.isArray(source.decalIds)
+    ? source.decalIds.filter((id): id is string => typeof id === 'string')
+    : undefined;
+  if (!isObject(cosmetics) || (source.paintId !== undefined && !paint)) {
+    warnings.push('Removed unknown paint.');
+  }
+  graph.cosmetics = { ...(paint ? { paintId: paint.id } : {}), ...(decalIds ? { decalIds } : {}) };
+}
+
+function dropUnknownModules(nodes: VehicleGraphNodeV1[], warnings: string[]): VehicleGraphNodeV1[] {
+  return nodes.filter((node) => {
+    if (findModule(node.moduleId)) return true;
+    warnings.push(`Removed node ${node.id} with unknown module ${node.moduleId}.`);
+    return false;
+  });
+}
+
+/** The first node keeps the id, so children stay with it. */
+function renameDuplicateIds(nodes: VehicleGraphNodeV1[], knownIds: Set<string>, warnings: string[]): void {
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (seen.has(node.id)) {
+      const id = uniqueId(node.id, knownIds);
+      warnings.push(`Renamed duplicate node ${node.id} to ${id}.`);
+      node.id = id;
+    }
+    seen.add(node.id);
+  }
+}
+
+function uniqueId(base: string, knownIds: Set<string>): string {
+  let id = base;
+  for (let suffix = 2; knownIds.has(id); suffix += 1) id = `${base}_${suffix}`;
+  knownIds.add(id);
+  return id;
+}
+
+function ensureSingleRoot(graph: VehicleGraphV1, knownIds: Set<string>, warnings: string[]): VehicleGraphNodeV1 {
+  const isRoot = (node: VehicleGraphNodeV1) =>
+    node.moduleId === REQUIRED_CORE_MODULE_ID && !node.parentId && !node.socketId;
+  const existing = graph.nodes.find(isRoot);
+  if (existing) {
+    graph.nodes = graph.nodes.filter((node) => {
+      if (node === existing || !isRoot(node)) return true;
+      warnings.push(`Removed extra chassis ${node.id}.`);
+      return false;
+    });
+    return existing;
+  }
+
+  const root: VehicleGraphNodeV1 = {
+    id: uniqueId('auto_core_root', knownIds),
+    moduleId: REQUIRED_CORE_MODULE_ID,
+    transform: { ...DEFAULT_TRANSFORM },
+  };
+  graph.nodes.unshift(root);
+  warnings.push('Inserted required core module chassis-core at root.');
+  return root;
+}
+
+/**
+ * Correctly placed parts keep their sockets. Everything else (loops, wrong or taken sockets, lost parents) moves to
+ * a free socket on the root, or is removed when none fits. `knownIds` holds every id in the original graph.
+ */
+function seatNodes(
+  nodes: VehicleGraphNodeV1[],
+  root: VehicleGraphNodeV1,
+  knownIds: Set<string>,
+  warnings: string[],
+  errors: string[],
+): VehicleGraphNodeV1[] {
+  const seated = new Map([[root.id, root]]);
+  const taken = new Set<string>();
+
+  const fits = (node: VehicleGraphNodeV1, parentId?: string, socketId?: string): boolean => {
+    const parent = parentId === undefined ? undefined : seated.get(parentId);
+    const kind = findModule(node.moduleId)?.kind;
+    const socket = parent && findModule(parent.moduleId)?.sockets.find((entry) => entry.id === socketId);
+    return Boolean(socket && kind && socket.accepts.includes(kind) && !taken.has(`${parentId}:${socketId}`));
+  };
+  const seat = (node: VehicleGraphNodeV1, parentId?: string, socketId?: string): void => {
+    node.parentId = parentId;
+    node.socketId = socketId;
+    seated.set(node.id, node);
+    taken.add(`${parentId}:${socketId}`);
+  };
+  const seatWellPlaced = (): void => {
+    let progressed = true;
+    while (progressed) {
+      progressed = false;
+      for (const node of nodes) {
+        if (seated.has(node.id) || !fits(node, node.parentId, node.socketId)) continue;
+        seat(node, node.parentId, node.socketId);
+        progressed = true;
+      }
+    }
+  };
+
+  seatWellPlaced();
+  for (const node of nodes) {
+    if (seated.has(node.id)) continue;
+
+    const parentIsLost = Boolean(node.parentId || node.socketId) && !knownIds.has(node.parentId ?? '');
+    const requested = fits(node, root.id, node.socketId) ? node.socketId : undefined;
+    if (parentIsLost && !requested) {
+      errors.push(`Node ${node.id} references missing parent ${String(node.parentId)} and could not be repaired.`);
+      continue;
+    }
+
+    const free = requested ?? findModule(root.moduleId)?.sockets.find((socket) => fits(node, root.id, socket.id))?.id;
+    if (!free) {
+      warnings.push(`Removed node ${node.id} because no free socket fits it.`);
+      continue;
+    }
+    seat(node, root.id, free);
+    warnings.push(`Repaired placement of node ${node.id} by attaching to ${root.id}:${free}.`);
+    seatWellPlaced();
+  }
+
+  return nodes.filter((node) => seated.has(node.id));
 }

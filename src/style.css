@@ -313,6 +313,10 @@ kbd {
   }
 }
 
+.stage-overlay:has(.card) .touch-controls {
+  display: none;
+}
+
 .touch-stick {
   position: absolute;
   left: max(1.5rem, env(safe-area-inset-left));
